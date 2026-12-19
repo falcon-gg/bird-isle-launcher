@@ -1,0 +1,49 @@
+# Publica uma versão nova do launcher quando uma tag launcher-vX.Y.Z é enviada.
+# Os launchers já instalados se atualizam sozinhos lendo launcher.json da release mais nova.
+name: Publicar launcher
+on:
+  push:
+    tags: ["launcher-v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: "Versão (ex.: 1.0.1)"
+        required: true
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versão
+        id: v
+        shell: pwsh
+        run: |
+          $v = "${{ github.event.inputs.versao }}"
+          if (-not $v) { $v = "${{ github.ref_name }}" -replace '^launcher-v','' }
+          "versao=$v" >> $env:GITHUB_OUTPUT
+      - name: Compilar
+        shell: pwsh
+        run: ./build.ps1 -Versao ${{ steps.v.outputs.versao }} -Saida dist
+      - name: Manifesto do launcher
+        shell: pwsh
+        run: |
+          $v = "${{ steps.v.outputs.versao }}"
+          $exe = "dist\Bird Isle Launcher.exe"
+          Copy-Item $exe "dist\BirdIsleLauncher.exe"
+          $sha = (Get-FileHash "dist\BirdIsleLauncher.exe" -Algorithm SHA256).Hash.ToLower()
+          $url = "https://github.com/${{ github.repository }}/releases/download/launcher-v$v/BirdIsleLauncher.exe"
+          @{ versao = $v; url = $url; sha256 = $sha } | ConvertTo-Json | Set-Content dist\launcher.json -Encoding ascii
+          Get-Content dist\launcher.json
+      - name: Criar release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = "${{ steps.v.outputs.versao }}"
+          $tag = "launcher-v$v"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create $tag --title "Bird Isle Launcher $v" --notes "Baixe BirdIsleLauncher.exe, coloque numa pasta e abra. Ele instala e atualiza o jogo sozinho." --draft }
+          gh release upload $tag dist\BirdIsleLauncher.exe dist\launcher.json --clobber
+          gh release edit $tag --draft=false --latest
