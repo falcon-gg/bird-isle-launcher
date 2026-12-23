@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co https://api.github.com">
+  <title>Bird Isle</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="cena" aria-hidden="true"></canvas>
+
+  <header id="topo">
+    <div class="marca" title="Bird Isle"><img id="icone-fogueira" alt="" width="34" height="34" src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA="></div>
+    <span class="separador" aria-hidden="true"></span>
+    <nav class="abas" aria-label="Seções">
+      <button type="button" class="aba ativa" data-aba="inicio">Novidades</button>
+      <button type="button" class="aba" data-aba="config">Configurações</button>
+    </nav>
+    <div class="arrastar" aria-hidden="true"></div>
+    <button type="button" id="botao-conta" class="botao-conta">
+      <canvas id="avatar" width="56" height="56" hidden></canvas>
+      <svg class="icone-pessoa" viewBox="0 0 8 8" aria-hidden="true"><path d="M3 0h2v1h1v2H5v1H3V3H2V1h1zM1 5h6v1h1v2H0V6h1z"/></svg>
+      <span id="nome-conta">Entrar</span>
+    </button>
+    <button type="button" class="botao-janela" data-janela="minimizar" aria-label="Minimizar"><svg viewBox="0 0 10 10"><path d="M1 5h8v1H1z"/></svg></button>
+    <button type="button" class="botao-janela" data-janela="fechar" aria-label="Fechar"><svg viewBox="0 0 10 10"><path d="M1 1h1v1h1v1h1v1h2V3h1V2h1V1h1v1H8v1H7v1H6v2h1v1h1v1h1v1H8V8H7V7H6V6H4v1H3v1H2v1H1V8h1V7h1V6h1V4H3V3H2V2H1z"/></svg></button>
+  </header>
+
+  <main id="palco">
+    <section id="vista-inicio" class="vista ativa" aria-label="Início">
+      <h1 class="titulo">Bird Isle</h1>
+      <article id="novidade" class="cartao-novidade" hidden>
+        <p class="rotulo">Novidades</p>
+        <h2 id="novidade-titulo"></h2>
+        <p id="novidade-texto"></p>
+        <button type="button" class="link" data-abrir="notas">Ler as notas completas</button>
+      </article>
+    </section>
+
+    <section id="vista-notas" class="vista painel" aria-label="Notas da atualização">
+      <div class="painel-caixa">
+        <div class="painel-topo"><h2>Notas da atualização</h2><button type="button" class="link" data-aba-ir="inicio">Voltar</button></div>
+        <div id="lista-notas" class="lista-notas"><p class="suave">Carregando…</p></div>
+      </div>
+    </section>
+
+    <section id="vista-config" class="vista painel" aria-label="Configurações">
+      <div class="painel-caixa">
+        <div class="painel-topo"><h2>Configurações</h2><button type="button" class="link" data-aba-ir="inicio">Voltar</button></div>
+        <div class="linha-config">
+          <div><p class="rotulo-config">Pasta do jogo</p><p id="cfg-pasta" class="suave caminho">—</p></div>
+          <button type="button" class="botao-secundario" data-acao="abrirPasta">Abrir pasta</button>
+        </div>
+        <div class="linha-config">
+          <div><p class="rotulo-config">Arquivos do jogo</p><p class="suave">Confere tudo pelo SHA-256 e baixa de novo o que estiver corrompido.</p></div>
+          <button type="button" class="botao-secundario" data-acao="reparar">Reparar arquivos</button>
+        </div>
+        <div class="linha-config">
+          <div><p class="rotulo-config">Atualizações</p><p class="suave">O launcher confere sozinho toda vez que abre.</p></div>
+          <button type="button" class="botao-secundario" data-acao="verificar">Verificar agora</button>
+        </div>
+        <label class="linha-config alternar">
+          <div><p class="rotulo-config">Fechar o launcher ao jogar</p><p class="suave">Desligado, ele fica minimizado enquanto você joga.</p></div>
+          <input type="checkbox" id="cfg-fechar">
+        </label>
+        <label class="linha-config alternar">
+          <div><p class="rotulo-config">Animação da cena</p><p class="suave">Desligada, o fundo fica parado e o launcher gasta menos.</p></div>
+          <input type="checkbox" id="cfg-animar">
+        </label>
+        <p class="suave rodape-config" id="cfg-versoes"></p>
+      </div>
+    </section>
+
+    <section id="vista-login" class="vista painel" aria-label="Entrar">
+      <div class="painel-caixa estreita">
+        <div class="painel-topo"><h2 id="login-titulo">Entrar</h2><button type="button" class="link" data-aba-ir="inicio">Voltar</button></div>
+        <form id="form-login" autocomplete="on">
+          <input id="login-email" class="campo" type="email" autocomplete="email" spellcheck="false" placeholder="E-mail" aria-label="E-mail" required>
+          <input id="login-senha" class="campo" type="password" autocomplete="current-password" placeholder="Senha" aria-label="Senha" required>
+          <p id="login-erro" class="erro" role="alert" hidden></p>
+          <button type="submit" class="botao-principal">Entrar</button>
+          <p class="suave pequeno">Use a mesma conta do jogo. Ainda não tem? Crie dentro do Bird Isle.</p>
+        </form>
+        <div id="conta-logada" hidden>
+          <p class="nick" id="conta-nick"></p>
+          <p class="suave" id="conta-bid"></p>
+          <button type="button" class="botao-secundario" id="botao-sair">Sair da conta</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="base">
+    <div class="estado">
+      <p><span id="versao">Versão —</span><span class="ponto" id="ponto" data-estado="verificando" aria-hidden="true"></span><span id="estado-texto">Procurando atualizações…</span></p>
+      <button type="button" class="link pequeno" data-abrir="notas">Notas da atualização</button>
+      <div id="barra" class="barra" hidden><div id="barra-cheia"></div></div>
+      <p id="detalhe" class="suave pequeno"></p>
+    </div>
+    <button type="button" id="jogar" class="botao-jogar" disabled>Jogar <svg viewBox="0 0 6 8" aria-hidden="true"><path d="M0 0h2v1h1v1h1v1h1v2H4v1H3v1H2v1H0z"/></svg></button>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

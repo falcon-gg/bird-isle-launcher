@@ -1,0 +1,15 @@
+{
+  "name": "bird-isle-launcher-ui",
+  "private": true,
+  "description": "Interface do Bird Isle Launcher (WebView2): cena 3D, conta, novidades e configurações",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=esm --minify --target=chrome110 --outfile=public/app.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

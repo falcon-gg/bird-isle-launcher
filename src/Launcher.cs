@@ -20,6 +20,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Runtime.InteropServices;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -42,7 +44,7 @@ static class Versao
 
 static class Config
 {
-    public const string Dono = "firedrag1010";
+    public const string Dono = "falcon-gg";
     public const string RepoReleases = "bird-isle-releases";
     public const string RepoLauncher = "bird-isle-launcher";
 
@@ -453,6 +455,45 @@ static class AutoAtualizar
     }
 }
 
+// ---------------------------------------------------------------- Tipografia
+// Pixelify Sans (Google Fonts, OFL) embutida no exe, a mesma fonte do jogo.
+// Pesos: 400 textos, 500 botões, 700 títulos. O GDI+ só enxerga o peso padrão da fonte variável;
+// quando o negrito não existe, ele é simulado.
+static class Fontes
+{
+    static PrivateFontCollection colecao;
+    static FontFamily familia;
+
+    static Fontes()
+    {
+        try
+        {
+            using (var s = typeof(Fontes).Assembly.GetManifestResourceStream("PixelifySans.ttf"))
+            {
+                var dados = new byte[s.Length];
+                s.Read(dados, 0, dados.Length);
+                var p = Marshal.AllocCoTaskMem(dados.Length); // fica alocado enquanto o launcher roda (exigência do GDI+)
+                Marshal.Copy(dados, 0, p, dados.Length);
+                colecao = new PrivateFontCollection();
+                colecao.AddMemoryFont(p, dados.Length);
+                familia = colecao.Families[0];
+            }
+        }
+        catch { familia = null; }
+    }
+
+    public static Font Texto(float tam) { return Criar(tam, FontStyle.Regular); }
+    public static Font Botao(float tam) { return Criar(tam, FontStyle.Regular); }
+    public static Font Titulo(float tam) { return Criar(tam, FontStyle.Bold); }
+
+    static Font Criar(float tam, FontStyle estilo)
+    {
+        if (familia == null) return new Font("Segoe UI", tam, estilo);
+        try { return new Font(familia, tam, estilo); }
+        catch (ArgumentException) { return new Font(familia, tam, FontStyle.Regular); }
+    }
+}
+
 // ---------------------------------------------------------------- Interface
 
 class Janela : Form
@@ -480,21 +521,21 @@ class Janela : Form
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         DoubleBuffered = true;
-        Font = new Font("Segoe UI", 10f);
+        Font = Fontes.Texto(10f);
         try { Icon = Icon.ExtractAssociatedIcon(AutoAtualizar.ExeAtual); } catch { }
 
-        titulo = new Label { Text = "BIRD ISLE", ForeColor = Color.White, BackColor = Color.Transparent, Font = new Font("Segoe UI Black", 40f, FontStyle.Bold), AutoSize = true, Location = new Point(36, 40) };
+        titulo = new Label { Text = "BIRD ISLE", ForeColor = Color.White, BackColor = Color.Transparent, Font = Fontes.Titulo(40f), AutoSize = true, Location = new Point(36, 40) };
         sub = new Label { Text = "Launcher " + Versao.Atual, ForeColor = Color.FromArgb(220, 235, 255), BackColor = Color.Transparent, AutoSize = true, Location = new Point(42, 112) };
-        status = new Label { Text = "", ForeColor = Color.White, BackColor = Color.Transparent, Font = new Font("Segoe UI Semibold", 11f), AutoSize = false, Size = new Size(688, 24), Location = new Point(36, 300) };
+        status = new Label { Text = "", ForeColor = Color.White, BackColor = Color.Transparent, Font = Fontes.Texto(11f), AutoSize = false, Size = new Size(688, 24), Location = new Point(36, 300) };
         barra = new ProgressBar { Location = new Point(36, 330), Size = new Size(688, 14), Maximum = 1000, Style = ProgressBarStyle.Continuous };
         detalhe = new Label { Text = "", ForeColor = Color.FromArgb(200, 220, 245), BackColor = Color.Transparent, AutoSize = false, Size = new Size(688, 20), Location = new Point(36, 348) };
 
-        jogar = new Button { Text = "JOGAR", Location = new Point(544, 376), Size = new Size(180, 48), FlatStyle = FlatStyle.Flat, BackColor = Amarelo, ForeColor = Color.FromArgb(40, 30, 0), Font = new Font("Segoe UI Black", 14f, FontStyle.Bold), Enabled = false, Cursor = Cursors.Hand };
+        jogar = new Button { Text = "JOGAR", Location = new Point(544, 376), Size = new Size(180, 48), FlatStyle = FlatStyle.Flat, BackColor = Amarelo, ForeColor = Color.FromArgb(40, 30, 0), Font = Fontes.Titulo(14f), Enabled = false, Cursor = Cursors.Hand };
         jogar.FlatAppearance.BorderColor = AmareloEscuro;
         jogar.FlatAppearance.BorderSize = 2;
-        reparar = new Button { Text = "Reparar arquivos", Location = new Point(36, 384), Size = new Size(160, 34), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(24, 70, 130), ForeColor = Color.White, Enabled = false, Cursor = Cursors.Hand };
+        reparar = new Button { Text = "Reparar arquivos", Location = new Point(36, 384), Size = new Size(160, 34), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(24, 70, 130), ForeColor = Color.White, Font = Fontes.Botao(10f), Enabled = false, Cursor = Cursors.Hand };
         reparar.FlatAppearance.BorderColor = Color.FromArgb(120, 170, 230);
-        pasta = new Button { Text = "Abrir pasta", Location = new Point(206, 384), Size = new Size(120, 34), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(24, 70, 130), ForeColor = Color.White, Cursor = Cursors.Hand };
+        pasta = new Button { Text = "Abrir pasta", Location = new Point(206, 384), Size = new Size(120, 34), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(24, 70, 130), ForeColor = Color.White, Font = Fontes.Botao(10f), Cursor = Cursors.Hand };
         pasta.FlatAppearance.BorderColor = Color.FromArgb(120, 170, 230);
 
         Controls.AddRange(new Control[] { titulo, sub, status, barra, detalhe, jogar, reparar, pasta });
@@ -609,6 +650,27 @@ static class Programa
 {
     public static bool JogarDireto;
 
+    // Fica num método próprio para o .NET só carregar as DLLs do WebView2 depois do AssemblyResolve.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static bool AbrirJanelaWeb(Atualizador atualizador)
+    {
+        try
+        {
+            Recursos.ResolverDlls();
+            if (!WebView2Disponivel.Testar()) return false;
+            Application.Run(CriarJanelaWeb(atualizador));
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("WebView2: " + ex.Message);
+            return false;
+        }
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static Form CriarJanelaWeb(Atualizador a) { return new JanelaWeb(a); }
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -643,8 +705,10 @@ static class Programa
         }
 
         Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
+        Application.SetCompatibleTextRenderingDefault(true); // GDI+: necessário para a fonte embutida
         if (!args.Contains("--sem-auto-atualizar") && AutoAtualizar.Tentar(t => { })) return 0;
+        // Interface nova (página no WebView2, que vem com o Windows 10 e 11); sem ele, a janela simples.
+        if (!args.Contains("--janela-simples") && AbrirJanelaWeb(atualizador)) return 0;
         Application.Run(new Janela(atualizador));
         return 0;
     }

@@ -3,14 +3,14 @@
 Aplicativo independente (C#, .NET Framework 4, já incluso no Windows 10 e 11) que instala, atualiza e repara o Bird Isle.
 
 ## Para jogadores
-1. Baixe `BirdIsleLauncher.exe` da [release mais nova](https://github.com/firedrag1010/bird-isle-launcher/releases/latest).
+1. Baixe `BirdIsleLauncher.exe` da [release mais nova](https://github.com/falcon-gg/bird-isle-launcher/releases/latest).
 2. Coloque numa pasta sua (ex.: `D:\Jogos\BirdIsle`) e abra. O jogo é instalado em `Jogo\` ao lado do launcher.
 3. Clique em **JOGAR**. Em cada abertura o launcher confere se há versão nova.
 
 Seus dados ficam na sua conta e em `%APPDATA%\Bird Isle`; o launcher nunca mexe neles.
 
 ## Como funciona
-- Lê `update.json` da release mais nova de [bird-isle-releases](https://github.com/firedrag1010/bird-isle-releases) (link público `releases/latest/download`, sem API e sem token).
+- Lê `update.json` da release mais nova de [bird-isle-releases](https://github.com/falcon-gg/bird-isle-releases) (link público `releases/latest/download`, sem API e sem token).
 - Compara o SHA-256 de cada arquivo instalado com o manifesto e baixa **só o que é novo ou mudou** (arquivos `.gz` nomeados pelo hash).
 - Confere o SHA-256 de cada download antes de trocar o arquivo; se não bater, tenta de novo e não estraga a instalação.
 - Apaga arquivos que saíram do jogo (somente os que ele mesmo instalou).
