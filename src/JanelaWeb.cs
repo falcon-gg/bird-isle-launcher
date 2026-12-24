@@ -133,6 +133,44 @@ class ConfigLauncher
     }
 }
 
+/// Sessão da conta entregue ao jogo. Quem entra é a página do launcher; o jogo recebe o caminho deste arquivo em
+/// BIRDISLE_SESSAO, renova a sessão enquanto está aberto e deixa a nova aqui. Depois a página a pega de volta.
+/// Fica na pasta do usuário do Windows (não ao lado do exe, que pode estar numa pasta que outros usuários leem).
+static class SessaoDoJogo
+{
+    public static string Arquivo
+    {
+        get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Bird Isle Launcher", "sessao.json"); }
+    }
+
+    public static void Gravar(object sessao)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Arquivo));
+        File.WriteAllText(Arquivo, Json.Escrever(new Dictionary<string, object> { { "quem", "launcher" }, { "sessao", sessao } }), new UTF8Encoding(false));
+    }
+
+    /// Preenche "quem" e "sessao" na mensagem para a página. Sem arquivo, ficam nulos.
+    public static void Ler(Dictionary<string, object> msg)
+    {
+        msg["quem"] = null;
+        msg["sessao"] = null;
+        try
+        {
+            var d = Json.Ler(File.ReadAllText(Arquivo, Encoding.UTF8));
+            object s;
+            d.TryGetValue("sessao", out s);
+            msg["quem"] = Json.Str(d, "quem");
+            msg["sessao"] = s;
+        }
+        catch { }
+    }
+
+    public static void Apagar()
+    {
+        try { File.Delete(Arquivo); } catch { }
+    }
+}
+
 static class WebView2Disponivel
 {
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -261,10 +299,18 @@ class JanelaWeb : Form
             case "pronto":
                 paginaPronta = true;
                 EnviarConfig();
+                jogo = AcharJogo(); // o launcher pode ter sido aberto com o jogo rodando
+                EnviarSessao(jogo != null);
+                if (jogo != null) Acompanhar();
                 if (ultimoEstado != null) Enviar(ultimoEstado);
-                if (!ocupado && manifesto == null) Rodar(false);
+                if (!ocupado && manifesto == null && jogo == null) Rodar(false);
                 break;
-            case "jogar": Jogar(); break;
+            case "jogar":
+                object sessao;
+                m.TryGetValue("sessao", out sessao);
+                Jogar(sessao);
+                break;
+            case "sessaoLida": SessaoDoJogo.Apagar(); break;
             case "reparar": Rodar(true); break;
             case "verificar": Rodar(false); break;
             case "abrirPasta":
@@ -284,6 +330,13 @@ class JanelaWeb : Form
                 cfg.Salvar();
                 break;
         }
+    }
+
+    void EnviarSessao(bool jogoAberto)
+    {
+        var m = new Dictionary<string, object> { { "t", "sessao" }, { "jogoAberto", jogoAberto } };
+        SessaoDoJogo.Ler(m);
+        Enviar(m);
     }
 
     // ---------------------------------------------------------------- atualização
@@ -316,42 +369,82 @@ class JanelaWeb : Form
             }
             ocupado = false;
             Estado(fase, fim, new Dictionary<string, object> { { "podeJogar", podeJogar }, { "detalhe", "" } });
-            if (podeJogar && Programa.JogarDireto) { Programa.JogarDireto = false; BeginInvoke((Action)Jogar); }
+            if (podeJogar && Programa.JogarDireto) { Programa.JogarDireto = false; Enviar(new Dictionary<string, object> { { "t", "jogarDireto" } }); } // a página abre, com a conta
         }) { IsBackground = true }.Start();
     }
 
-    bool JogoAberto()
+    Process AcharJogo()
     {
         var exe = Path.GetFullPath(atualizador.Executavel(manifesto));
         foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))
         {
-            try { if (string.Equals(p.MainModule.FileName, exe, StringComparison.OrdinalIgnoreCase)) return true; } catch { }
+            try { if (string.Equals(p.MainModule.FileName, exe, StringComparison.OrdinalIgnoreCase)) return p; } catch { }
         }
-        return false;
+        return null;
     }
 
-    void Jogar()
+    bool JogoAberto() { return AcharJogo() != null; }
+
+    /// sessao: a da conta que entrou aqui, ou null para o jogo usar a que ele mesmo deixou no arquivo.
+    void Jogar(object sessao)
     {
         var exe = atualizador.Executavel(manifesto);
-        if (!File.Exists(exe)) { Estado("erro", "O jogo não está instalado. Use Reparar arquivos.", null); return; }
-        jogo = Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = true });
+        var aberto = AcharJogo();
+        if (aberto != null)
+        {
+            jogo = aberto;
+            EnviarSessao(true);
+            Acompanhar();
+            return;
+        }
+        if (!File.Exists(exe))
+        {
+            Estado("erro", "O jogo não está instalado. Use Reparar arquivos.", null);
+            EnviarSessao(false);
+            return;
+        }
+        try
+        {
+            if (sessao != null) SessaoDoJogo.Gravar(sessao);
+            // sem UseShellExecute para poder passar a variável de ambiente
+            var info = new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = false };
+            info.EnvironmentVariables["BIRDISLE_SESSAO"] = SessaoDoJogo.Arquivo;
+            jogo = Process.Start(info);
+        }
+        catch (Exception ex)
+        {
+            Estado("erro", "Não deu para abrir o jogo: " + ex.Message, new Dictionary<string, object> { { "podeJogar", true } });
+            EnviarSessao(false);
+            return;
+        }
         if (cfg.fecharAoJogar) { Close(); return; }
         // fica minimizado enquanto o jogo roda; volta quando ele fecha e confere atualizações de novo
         WindowState = FormWindowState.Minimized;
+        Acompanhar();
+    }
+
+    /// Espera o jogo fechar: pega a sessão de volta, mostra a janela e procura atualizações.
+    void Acompanhar()
+    {
         Estado("ok", "Bird Isle aberto", new Dictionary<string, object> { { "podeJogar", false } });
-        try
+        var este = jogo;
+        new Thread(() =>
         {
-            jogo.EnableRaisingEvents = true;
-            jogo.Exited += delegate
+            try { este.WaitForExit(); } catch { }
+            // o Electron tem vários processos com o mesmo exe: só acabou quando não sobra nenhum
+            while (JogoAberto()) Thread.Sleep(500);
+            if (IsDisposed) return;
+            try
             {
                 BeginInvoke((Action)(() =>
                 {
+                    EnviarSessao(false);
                     WindowState = FormWindowState.Normal;
                     Activate();
                     Rodar(false);
                 }));
-            };
-        }
-        catch { Estado("ok", "Jogo atualizado", new Dictionary<string, object> { { "podeJogar", true } }); }
+            }
+            catch { }
+        }) { IsBackground = true }.Start();
     }
 }

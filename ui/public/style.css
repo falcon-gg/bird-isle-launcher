@@ -133,7 +133,9 @@ p { margin: 0; }
 .botao-secundario:hover, .botao-secundario:focus-visible { background: rgba(246, 234, 210, 0.2); outline: none; }
 .botao-secundario:disabled { opacity: 0.5; cursor: default; }
 
-#form-login { display: flex; flex-direction: column; gap: 10px; }
+#form-login, #form-nick { display: flex; flex-direction: column; gap: 10px; }
+#form-login[hidden], #form-nick[hidden] { display: none; }
+#login-aviso { margin-top: 10px; font-size: 14px; line-height: 1.35; }
 .campo {
   height: 42px; padding: 0 12px; border-radius: 8px; font: inherit; font-size: 15px; color: var(--creme);
   background: rgba(0, 0, 0, 0.22); border: 1px solid rgba(246, 234, 210, 0.25); outline: none; user-select: text;
