@@ -1,69 +1,167 @@
-// Conta no launcher: o mesmo login do jogo (Supabase, e-mail e senha) e só leitura do perfil.
-// O launcher não grava nada na conta: ele lê o nickname, o Bird ID, a ave escolhida e a skin equipada.
+// Conta no launcher: é aqui que se entra ou se cria a conta (Supabase, e-mail e senha) e se escolhe o nickname.
+// O jogo abre já conectado, com a sessão que o launcher entrega.
+//
+// Uma sessão só pode ser renovada por um lado de cada vez (o servidor troca o código a cada renovação).
+// Enquanto o jogo está aberto quem renova é ele: o launcher fica quieto (emJogo) e, quando o jogo fecha,
+// adota a sessão que ele deixou. Por isso o autoRefreshToken é desligado e a conferência de 30 s faz o papel dele.
 import { createClient } from "@supabase/supabase-js";
 import { BASE_DA_SKIN } from "./jogo/skins.js";
 
 // Chave publicável (pública por definição; as regras de acesso ficam no banco). Nunca a service_role.
 const SUPABASE_URL = "https://jdksltwgedhyywzqpvmi.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_GPcgrJVQbK5eb-ffZnZjTA_xDQGkevk";
+const CHAVE_SESSAO = "birdisle-launcher-sessao";
+const CHAVE_PERFIL = "birdisle-launcher-perfil"; // último perfil visto: aparece sem internet e com o jogo aberto
+const CHAVE_JA_ENTROU = "birdisle-launcher-ja-entrou";
 
-const ERROS = {
-  invalid_credentials: "E-mail ou senha errados.",
-  email_not_confirmed: "Confirme seu e-mail antes de entrar.",
-  over_request_rate_limit: "Muitas tentativas. Espere um pouco.",
-};
+const ERROS = [
+  ["Invalid login credentials", "E-mail ou senha errados."],
+  ["Email not confirmed", "Confirme seu e-mail pelo link que enviamos antes de entrar."],
+  ["already registered", "Esse e-mail já tem conta. Use Entrar."],
+  ["not authorized", "O servidor não conseguiu mandar o e-mail de confirmação. Avise quem te convidou."],
+  ["sending confirmation email", "O servidor não conseguiu mandar o e-mail de confirmação. Avise quem te convidou."],
+  ["rate limit", "Muitas tentativas. Espere um pouco e tente de novo."],
+  ["Password should be", "A senha precisa ter pelo menos 6 caracteres."],
+  ["validate email", "Esse e-mail não parece válido."],
+  ["invalid format", "Esse e-mail não parece válido."],
+  ["NICK_TAMANHO", "O nickname precisa ter de 3 a 16 caracteres."],
+  ["NICK_CARACTERES", "Use só letras, números e _ no nickname."],
+  ["NICK_RESERVADO", "Esse nickname não pode ser usado."],
+  ["NICK_EM_USO", "Esse nickname já é de outro jogador."],
+];
+const semRede = (e) => e?.name === "AuthRetryableFetchError" || /Failed to fetch|NetworkError|fetch failed/i.test(String(e?.message || e || ""));
+function emPortugues(e) {
+  const msg = String(e?.message || e || "");
+  for (const [codigo, texto] of ERROS) if (msg.includes(codigo)) return new Error(texto);
+  return new Error(semRede(e) ? "Sem conexão com o servidor. Confira a internet." : "Algo deu errado no servidor. Tente de novo.");
+}
+function lerGuardado(chave) {
+  try { return JSON.parse(localStorage.getItem(chave)); } catch { return null; }
+}
 
-export function criarConta({ aoMudar }) {
+/**
+ * aoMudar({ fase, perfil }): fase é "conferindo", "sem-conta", "falta-nick" ou "pronta" (só nesta dá para jogar).
+ * aoAdotar(): a sessão que o jogo deixou já foi aproveitada (o C# pode apagar o arquivo).
+ */
+export function criarConta({ aoMudar, aoAdotar }) {
   const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, storageKey: "birdisle-launcher-sessao", flowType: "pkce" },
+    auth: { persistSession: true, autoRefreshToken: false, detectSessionInUrl: false, storageKey: CHAVE_SESSAO, flowType: "pkce" },
   });
+  let fase = "conferindo";
   let perfil = null;
-  let chaveVista = "";
+  let vista = "";
+  let emJogo = false;
+  let deixada = null; // sessão que o jogo deixou e ainda não deu para adotar (sem internet)
+  let conferindo = null;
 
-  async function carregarPerfil() {
-    const { data: s } = await sb.auth.getSession();
-    if (!s.session) {
-      perfil = null;
-      aoMudar(null);
-      return;
-    }
-    const { data, error } = await sb.rpc("meu_perfil");
-    if (error || !data) {
-      perfil = { nick: s.session.user.email?.split("@")[0] || "Jogador", birdId: "", variacao: "T1_Calopsita", efeitos: null };
-    } else {
-      const p = data.perfil || {};
-      const equipada = (data.skins || []).find((k) => String(k.instancia_id) === String(p.skin_equipada));
-      const variacao = (equipada && BASE_DA_SKIN[equipada.ave_base]) || data.estado?.progresso?.escolha?.variacao || "T1_Calopsita";
-      perfil = { nick: p.nickname || "Jogador", birdId: p.bird_id || "", variacao, efeitos: equipada?.efeitos || null };
-    }
-    const chave = JSON.stringify(perfil);
-    if (chave !== chaveVista) {
-      chaveVista = chave;
-      aoMudar(perfil);
-    }
+  function mudar(novaFase, novoPerfil) {
+    fase = novaFase;
+    perfil = novoPerfil;
+    if (perfil) localStorage.setItem(CHAVE_PERFIL, JSON.stringify(perfil));
+    const chave = JSON.stringify([fase, perfil]);
+    if (chave === vista) return;
+    vista = chave;
+    aoMudar({ fase, perfil });
+  }
+  const semConta = () => (localStorage.removeItem(CHAVE_PERFIL), mudar("sem-conta", null));
+  /** Sem resposta do servidor: quem já tinha entrado continua podendo abrir o jogo. */
+  const comOGuardado = () => mudar("pronta", lerGuardado(CHAVE_PERFIL) || { nick: "Jogador", birdId: "", variacao: "T1_Calopsita", efeitos: null });
+
+  async function adotar() {
+    const s = deixada;
+    const { data, error } = await sb.auth.setSession(s);
+    if (error && semRede(error)) return false;
+    if (deixada === s) deixada = null;
+    if (!data.session) await sb.auth.signOut({ scope: "local" });
+    aoAdotar();
+    return true;
   }
 
-  sb.auth.onAuthStateChange((evento) => {
-    if (evento === "SIGNED_IN" || evento === "SIGNED_OUT" || evento === "INITIAL_SESSION") setTimeout(carregarPerfil, 0);
-  });
+  async function carregar() {
+    if (emJogo) return;
+    if (deixada && !(await adotar())) return comOGuardado();
+    const { data: s, error: erroSessao } = await sb.auth.getSession();
+    if (emJogo) return;
+    if (!s.session) return erroSessao && semRede(erroSessao) ? comOGuardado() : semConta();
+    const { data, error } = await sb.rpc("meu_perfil");
+    if (emJogo) return;
+    if (error) return comOGuardado();
+    if (!data) return mudar("falta-nick", null);
+    const p = data.perfil || {};
+    const equipada = (data.skins || []).find((k) => String(k.instancia_id) === String(p.skin_equipada));
+    const variacao = (equipada && BASE_DA_SKIN[equipada.ave_base]) || data.estado?.progresso?.escolha?.variacao || "T1_Calopsita";
+    localStorage.setItem(CHAVE_JA_ENTROU, "1");
+    mudar("pronta", { nick: p.nickname || "Jogador", birdId: p.bird_id || "", variacao, efeitos: equipada?.efeitos || null });
+  }
+  /** Uma conferência de cada vez; quem chama no meio espera a que vem depois. */
+  function conferir() {
+    const vez = (conferindo || Promise.resolve()).then(carregar).catch((e) => (console.warn("conta", e), emJogo || fase !== "conferindo" || (lerGuardado(CHAVE_SESSAO) ? comOGuardado() : semConta())));
+    conferindo = vez;
+    return vez;
+  }
 
-  // a personalização muda dentro do jogo: confere de novo a cada 30 s e quando a janela volta ao foco
-  setInterval(() => perfil && carregarPerfil(), 30000);
-  addEventListener("focus", () => perfil && carregarPerfil());
+  // a personalização muda dentro do jogo e a sessão precisa ser renovada: confere a cada 30 s e quando a janela volta
+  setInterval(() => fase === "pronta" && conferir(), 30000);
+  addEventListener("focus", () => fase === "pronta" && conferir());
 
   return {
     get perfil() { return perfil; },
+    get fase() { return fase; },
+    /** Neste computador alguém já entrou? Se não, a tela começa em "Criar conta". */
+    get jaEntrou() { return !!localStorage.getItem(CHAVE_JA_ENTROU) || !!localStorage.getItem(CHAVE_SESSAO); },
+    /**
+     * O que o C# sabe da sessão, ao abrir o launcher e quando o jogo fecha.
+     * m: { jogoAberto, quem, sessao }. quem "jogo": foi o jogo que escreveu; sessao null: a pessoa saiu da conta nele.
+     */
+    async receber(m) {
+      if (m.jogoAberto) {
+        emJogo = true;
+        return comOGuardado();
+      }
+      emJogo = false;
+      if (m.quem === "jogo" && m.sessao) deixada = m.sessao;
+      else if (m.quem === "jogo") {
+        await sb.auth.signOut({ scope: "local" });
+        aoAdotar();
+      } else if (m.quem) aoAdotar(); // o jogo não renovou nada (versão antiga): vale a sessão daqui
+      await conferir();
+    },
+    /**
+     * Sessão para o jogo. Daqui até ele fechar, quem renova é ele.
+     * null com o jogo podendo abrir: a sessão mais nova ainda é a do arquivo que ele mesmo deixou.
+     */
+    async entregarAoJogo() {
+      await conferir();
+      if (fase !== "pronta") return false;
+      emJogo = true;
+      if (deixada) return { sessao: null };
+      const s = lerGuardado(CHAVE_SESSAO);
+      return { sessao: s?.refresh_token ? { access_token: s.access_token, refresh_token: s.refresh_token } : null };
+    },
     async entrar(email, senha) {
       const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password: senha });
-      if (error) throw new Error(ERROS[error.code] || "Não deu para entrar. Confira a internet e tente de novo.");
-      await carregarPerfil();
+      if (error) throw emPortugues(error);
+      await conferir();
+    },
+    /** Devolve true se entrou direto, ou false se falta confirmar o e-mail. */
+    async criar(email, senha) {
+      const { data, error } = await sb.auth.signUp({ email: email.trim(), password: senha });
+      if (error) throw emPortugues(error);
+      // e-mail já cadastrado: o Supabase devolve um usuário sem identidades
+      if (data.user?.identities?.length === 0) throw emPortugues("already registered");
+      if (!data.session) return false;
+      await conferir();
+      return true;
+    },
+    async escolherNick(nick) {
+      const { error } = await sb.rpc("criar_perfil", { p_nick: nick });
+      if (error) throw emPortugues(error);
+      await conferir();
     },
     async sair() {
+      deixada = null;
       await sb.auth.signOut();
-      perfil = null;
-      chaveVista = "";
-      aoMudar(null);
+      semConta();
     },
-    atualizar: carregarPerfil,
   };
 }

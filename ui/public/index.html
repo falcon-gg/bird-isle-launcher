@@ -74,14 +74,22 @@
 
     <section id="vista-login" class="vista painel" aria-label="Entrar">
       <div class="painel-caixa estreita">
-        <div class="painel-topo"><h2 id="login-titulo">Entrar</h2><button type="button" class="link" data-aba-ir="inicio">Voltar</button></div>
-        <form id="form-login" autocomplete="on">
+        <div class="painel-topo"><h2 id="login-titulo">Entrar</h2><button type="button" class="link" id="login-voltar" data-aba-ir="inicio">Voltar</button></div>
+        <form id="form-login" autocomplete="on" novalidate>
+          <p class="suave pequeno" id="login-dica">Entre na sua conta para jogar.</p>
           <input id="login-email" class="campo" type="email" autocomplete="email" spellcheck="false" placeholder="E-mail" aria-label="E-mail" required>
           <input id="login-senha" class="campo" type="password" autocomplete="current-password" placeholder="Senha" aria-label="Senha" required>
-          <p id="login-erro" class="erro" role="alert" hidden></p>
+          <input id="login-senha2" class="campo" type="password" autocomplete="new-password" placeholder="Repita a senha" aria-label="Repita a senha" hidden>
           <button type="submit" class="botao-principal">Entrar</button>
-          <p class="suave pequeno">Use a mesma conta do jogo. Ainda não tem? Crie dentro do Bird Isle.</p>
+          <button type="button" class="link" id="login-alternar">Não tem conta? Criar conta</button>
         </form>
+        <form id="form-nick" autocomplete="off" novalidate hidden>
+          <p class="suave pequeno">Escolha seu nickname. Dá para trocar depois; o seu Bird ID nunca muda.</p>
+          <input id="login-nick" class="campo" maxlength="16" spellcheck="false" placeholder="Nickname" aria-label="Nickname">
+          <button type="submit" class="botao-principal">Continuar</button>
+          <button type="button" class="link" id="nick-sair">Usar outra conta</button>
+        </form>
+        <p id="login-aviso" role="alert" hidden></p>
         <div id="conta-logada" hidden>
           <p class="nick" id="conta-nick"></p>
           <p class="suave" id="conta-bid"></p>
@@ -98,7 +106,7 @@
       <div id="barra" class="barra" hidden><div id="barra-cheia"></div></div>
       <p id="detalhe" class="suave pequeno"></p>
     </div>
-    <button type="button" id="jogar" class="botao-jogar" disabled>Jogar <svg viewBox="0 0 6 8" aria-hidden="true"><path d="M0 0h2v1h1v1h1v1h1v2H4v1H3v1H2v1H0z"/></svg></button>
+    <button type="button" id="jogar" class="botao-jogar" disabled><span id="jogar-texto">Jogar</span> <svg viewBox="0 0 6 8" aria-hidden="true"><path d="M0 0h2v1h1v1h1v1h1v2H4v1H3v1H2v1H0z"/></svg></button>
   </footer>
 
   <script type="module" src="app.js"></script>

@@ -26,6 +26,7 @@ if (wv) wv.addEventListener("message", (e) => entregar(e.data));
 function simular(msg) {
   if (msg.t === "pronto") {
     setTimeout(() => entregar({ t: "config", pasta: "D:\\BirdIsle\\Jogo", fecharAoJogar: false, animar: true, versaoLauncher: "dev" }), 50);
+    setTimeout(() => entregar({ t: "sessao", jogoAberto: false, quem: null, sessao: null }), 60);
     setTimeout(() => entregar({ t: "estado", fase: "verificando", texto: "Procurando atualizações…", versaoInstalada: "1.1.0", podeJogar: false }), 80);
     let feito = 0;
     const total = 50 * 1048576;

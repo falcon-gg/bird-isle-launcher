@@ -19,7 +19,7 @@ function mostrar(nome) {
   for (const v of document.querySelectorAll(".vista")) v.classList.toggle("ativa", v.id === "vista-" + nome);
   for (const a of document.querySelectorAll(".aba")) a.classList.toggle("ativa", a.dataset.aba === (nome === "config" ? "config" : "inicio"));
   if (nome === "notas") carregarNotas();
-  if (nome === "login") (conta.perfil ? $("#botao-sair") : $("#login-email")).focus();
+  if (nome === "login") $({ pronta: "#botao-sair", "falta-nick": "#login-nick" }[conta.fase] || "#login-email").focus();
 }
 for (const a of document.querySelectorAll(".aba")) a.addEventListener("click", () => mostrar(a.dataset.aba));
 for (const b of document.querySelectorAll("[data-aba-ir]")) b.addEventListener("click", () => mostrar(b.dataset.abaIr));
@@ -37,43 +37,87 @@ for (const b of document.querySelectorAll("[data-janela]")) b.addEventListener("
 document.addEventListener("contextmenu", (e) => { if (!e.target.closest("input")) e.preventDefault(); });
 
 // ---------------------------------------------------------------- conta
+let modoCadastro = false;
+const aviso = $("#login-aviso");
+function avisar(texto, erro = false) {
+  aviso.textContent = texto;
+  aviso.classList.toggle("erro", erro);
+  aviso.hidden = !texto;
+}
+function definirModo(cadastro) {
+  modoCadastro = cadastro;
+  $("#login-senha2").hidden = !cadastro;
+  $("#login-senha").autocomplete = cadastro ? "new-password" : "current-password";
+  $("#login-titulo").textContent = cadastro ? "Criar conta" : "Entrar";
+  $("#login-dica").textContent = cadastro ? "Crie sua conta para jogar. Seu progresso fica guardado nela." : "Entre na sua conta para jogar.";
+  $("#form-login button[type=submit]").textContent = cadastro ? "Criar conta" : "Entrar";
+  $("#login-alternar").textContent = cadastro ? "Já tem conta? Entrar" : "Não tem conta? Criar conta";
+  avisar("");
+}
 const conta = criarConta({
-  aoMudar(perfil) {
-    const botao = $("#botao-conta");
-    botao.classList.toggle("logado", !!perfil);
+  aoAdotar: () => enviar("sessaoLida"),
+  aoMudar({ fase, perfil }) {
+    $("#botao-conta").classList.toggle("logado", !!perfil);
     $("#avatar").hidden = !perfil;
     $("#nome-conta").textContent = perfil ? perfil.nick : "Entrar";
-    $("#form-login").hidden = !!perfil;
+    $("#form-login").hidden = fase !== "sem-conta";
+    $("#form-nick").hidden = fase !== "falta-nick";
     $("#conta-logada").hidden = !perfil;
-    $("#login-titulo").textContent = perfil ? "Sua conta" : "Entrar";
+    avisar("");
     if (perfil) {
+      $("#login-titulo").textContent = "Sua conta";
       $("#conta-nick").textContent = perfil.nick;
       $("#conta-bid").textContent = perfil.birdId ? "Bird ID " + perfil.birdId : "";
       cena.trocarAve(perfil.variacao, perfil.efeitos);
       cena.usarAvatar($("#avatar"));
       if (vista === "login") mostrar("inicio");
     } else cena.trocarAve("T1_Calopsita");
+    // sem conta não se joga: a tela de entrar abre sozinha
+    if (fase === "sem-conta") definirModo(!conta.jaEntrou);
+    if (fase === "falta-nick") $("#login-titulo").textContent = "Seu nickname";
+    if (fase === "sem-conta" || fase === "falta-nick") mostrar("login");
+    atualizarJogar();
   },
 });
 $("#botao-conta").addEventListener("click", () => mostrar(vista === "login" ? "inicio" : "login"));
-$("#form-login").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const botao = e.target.querySelector("button[type=submit]");
-  const erro = $("#login-erro");
-  erro.hidden = true;
-  botao.disabled = true;
-  botao.textContent = "Entrando…";
-  try {
-    await conta.entrar($("#login-email").value, $("#login-senha").value);
-    $("#login-senha").value = "";
-  } catch (err) {
-    erro.textContent = err.message;
-    erro.hidden = false;
-  }
-  botao.disabled = false;
-  botao.textContent = "Entrar";
+$("#login-alternar").addEventListener("click", () => (definirModo(!modoCadastro), $("#login-email").focus()));
+
+/** Envia um formulário mostrando o andamento no botão e o erro embaixo. */
+function aoEnviar(form, andamento, fazer) {
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const botao = form.querySelector("button[type=submit]");
+    if (botao.disabled) return;
+    const texto = botao.textContent;
+    avisar("");
+    botao.disabled = true;
+    botao.textContent = andamento();
+    let depois = null;
+    try {
+      depois = await fazer();
+    } catch (err) {
+      avisar(err.message, true);
+    }
+    botao.disabled = false;
+    botao.textContent = texto;
+    depois?.();
+  });
+}
+aoEnviar($("#form-login"), () => (modoCadastro ? "Criando…" : "Entrando…"), async () => {
+  const email = $("#login-email").value.trim(), senha = $("#login-senha").value;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Digite um e-mail válido.");
+  if (senha.length < 6) throw new Error("A senha precisa ter pelo menos 6 caracteres.");
+  if (modoCadastro && senha !== $("#login-senha2").value) throw new Error("As duas senhas não são iguais.");
+  const entrou = modoCadastro ? await conta.criar(email, senha) : (await conta.entrar(email, senha), true);
+  $("#login-senha").value = $("#login-senha2").value = "";
+  if (!entrou) return () => (definirModo(false), avisar("Conta criada! Abra o link que enviamos para " + email + " e depois entre aqui com a sua senha."));
 });
-$("#botao-sair").addEventListener("click", () => conta.sair());
+aoEnviar($("#form-nick"), () => "Criando seu perfil…", async () => {
+  const nick = $("#login-nick").value.trim();
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(nick)) throw new Error("Use de 3 a 16 letras, números ou _.");
+  await conta.escolherNick(nick);
+});
+for (const b of ["#botao-sair", "#nick-sair"]) $(b).addEventListener("click", () => conta.sair());
 
 // ---------------------------------------------------------------- novidades (GitHub Releases, público)
 let notas = null;
@@ -116,6 +160,21 @@ buscarNotas().then((n) => {
 
 // ---------------------------------------------------------------- jogo: estado vindo do C#
 const jogar = $("#jogar");
+let jogoPronto = false; // o C# diz: instalado, atualizado e fechado
+/** Jogo pronto e conta pronta: joga. Jogo pronto sem conta: o mesmo botão leva para a entrada. */
+function atualizarJogar() {
+  const comConta = conta.fase === "pronta";
+  jogar.disabled = !jogoPronto || conta.fase === "conferindo";
+  $("#jogar-texto").textContent = comConta || conta.fase === "conferindo" ? "Jogar" : "Entrar";
+}
+async function abrirJogo() {
+  if (jogar.disabled) return;
+  if (conta.fase !== "pronta") return mostrar("login");
+  jogar.disabled = true;
+  const entrega = await conta.entregarAoJogo();
+  if (entrega) enviar("jogar", entrega);
+  else atualizarJogar(); // a sessão acabou: a tela de entrar já abriu
+}
 aoReceber((m) => {
   if (m.t === "estado") {
     $("#versao").textContent = m.versaoInstalada ? "Versão " + m.versaoInstalada : "Não instalado";
@@ -125,7 +184,8 @@ aoReceber((m) => {
     $("#barra").hidden = !baixando;
     if (baixando) $("#barra-cheia").style.width = Math.min(100, (m.progresso.feito / m.progresso.total) * 100).toFixed(1) + "%";
     $("#detalhe").textContent = m.detalhe || "";
-    jogar.disabled = !m.podeJogar;
+    jogoPronto = !!m.podeJogar;
+    atualizarJogar();
     for (const b of document.querySelectorAll('[data-acao="reparar"], [data-acao="verificar"]')) b.disabled = m.fase === "baixando" || m.fase === "verificando";
   } else if (m.t === "config") {
     $("#cfg-pasta").textContent = m.pasta || "—";
@@ -133,15 +193,15 @@ aoReceber((m) => {
     $("#cfg-animar").checked = m.animar !== false;
     cena.animar = m.animar !== false;
     $("#cfg-versoes").textContent = "Launcher " + (m.versaoLauncher || "—");
+  } else if (m.t === "sessao") {
+    conta.receber(m);
+  } else if (m.t === "jogarDireto") {
+    const vez = setInterval(() => conta.fase !== "conferindo" && (clearInterval(vez), abrirJogo()), 100);
   } else if (m.t === "aviso") {
     $("#estado-texto").textContent = m.texto;
   }
 });
-jogar.addEventListener("click", () => {
-  if (jogar.disabled) return;
-  jogar.disabled = true;
-  enviar("jogar");
-});
+jogar.addEventListener("click", abrirJogo);
 for (const b of document.querySelectorAll("[data-acao]")) b.addEventListener("click", () => enviar(b.dataset.acao));
 const salvarConfig = () => enviar("config", { fecharAoJogar: $("#cfg-fechar").checked, animar: $("#cfg-animar").checked });
 $("#cfg-fechar").addEventListener("change", salvarConfig);

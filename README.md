@@ -5,9 +5,10 @@ Aplicativo independente (C#, .NET Framework 4, já incluso no Windows 10 e 11) q
 ## Para jogadores
 1. Baixe `BirdIsleLauncher.exe` da [release mais nova](https://github.com/falcon-gg/bird-isle-launcher/releases/latest).
 2. Coloque numa pasta sua (ex.: `D:\Jogos\BirdIsle`) e abra. O jogo é instalado em `Jogo\` ao lado do launcher.
-3. Clique em **JOGAR**. Em cada abertura o launcher confere se há versão nova.
+3. Entre na sua conta ou crie uma. O jogo abre já conectado; sem conta, o botão **JOGAR** não abre o jogo.
+4. Clique em **JOGAR**. Em cada abertura o launcher confere se há versão nova.
 
-Seus dados ficam na sua conta e em `%APPDATA%\Bird Isle`; o launcher nunca mexe neles.
+Seus dados ficam na sua conta e em `%APPDATA%\Bird Isle`; o launcher nunca mexe neles. A sessão da conta passa do launcher para o jogo por `%LOCALAPPDATA%\Bird Isle Launcher\sessao.json`, apagado quando o launcher a recebe de volta.
 
 ## Como funciona
 - Lê `update.json` da release mais nova de [bird-isle-releases](https://github.com/falcon-gg/bird-isle-releases) (link público `releases/latest/download`, sem API e sem token).
