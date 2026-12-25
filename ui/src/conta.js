@@ -16,10 +16,11 @@ const CHAVE_JA_ENTROU = "birdisle-launcher-ja-entrou";
 
 const ERROS = [
   ["Invalid login credentials", "E-mail ou senha errados."],
-  ["Email not confirmed", "Confirme seu e-mail pelo link que enviamos antes de entrar."],
+  ["expired or is invalid", "Esse código não vale. Confira os números ou peça outro."],
+  ["For security purposes", "Acabamos de mandar um código. Espere um minuto para pedir outro."],
   ["already registered", "Esse e-mail já tem conta. Use Entrar."],
-  ["not authorized", "O servidor não conseguiu mandar o e-mail de confirmação. Avise quem te convidou."],
-  ["sending confirmation email", "O servidor não conseguiu mandar o e-mail de confirmação. Avise quem te convidou."],
+  ["not authorized", "O servidor não conseguiu mandar o e-mail com o código. Avise quem te convidou."],
+  ["sending confirmation email", "O servidor não conseguiu mandar o e-mail com o código. Avise quem te convidou."],
   ["rate limit", "Muitas tentativas. Espere um pouco e tente de novo."],
   ["Password should be", "A senha precisa ter pelo menos 6 caracteres."],
   ["validate email", "Esse e-mail não parece válido."],
@@ -138,12 +139,32 @@ export function criarConta({ aoMudar, aoAdotar }) {
       const s = lerGuardado(CHAVE_SESSAO);
       return { sessao: s?.refresh_token ? { access_token: s.access_token, refresh_token: s.refresh_token } : null };
     },
+    /** Devolve true se entrou, ou false se a conta existe mas falta digitar o código do e-mail. */
     async entrar(email, senha) {
       const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password: senha });
+      if (error?.code === "email_not_confirmed" || /Email not confirmed/.test(error?.message)) return false;
       if (error) throw emPortugues(error);
       await conferir();
+      return true;
     },
-    /** Devolve true se entrou direto, ou false se falta confirmar o e-mail. */
+    /**
+     * Confirma o e-mail com o código e já entra. A senha é a do cadastro que acabou de ser feito: num segundo cadastro
+     * com o mesmo e-mail, o Supabase guarda a do primeiro, e sem isto a senha nova não serviria depois.
+     */
+    async confirmarCodigo(email, codigo, senha) {
+      const { error } = await sb.auth.verifyOtp({ email, token: codigo, type: "email" });
+      if (error) throw emPortugues(error);
+      if (senha) {
+        const { error: e } = await sb.auth.updateUser({ password: senha });
+        if (e && e.code !== "same_password") console.warn("senha do cadastro", e);
+      }
+      await conferir();
+    },
+    async reenviarCodigo(email) {
+      const { error } = await sb.auth.resend({ type: "signup", email });
+      if (error) throw emPortugues(error);
+    },
+    /** Devolve true se entrou direto, ou false se falta digitar o código do e-mail. */
     async criar(email, senha) {
       const { data, error } = await sb.auth.signUp({ email: email.trim(), password: senha });
       if (error) throw emPortugues(error);

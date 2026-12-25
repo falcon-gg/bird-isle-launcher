@@ -83,6 +83,13 @@
           <button type="submit" class="botao-principal">Entrar</button>
           <button type="button" class="link" id="login-alternar">Não tem conta? Criar conta</button>
         </form>
+        <form id="form-codigo" autocomplete="off" novalidate hidden>
+          <p class="suave pequeno" id="codigo-dica"></p>
+          <input id="login-codigo" class="campo" inputmode="numeric" autocomplete="one-time-code" maxlength="12" spellcheck="false" placeholder="Código" aria-label="Código que chegou no e-mail">
+          <button type="submit" class="botao-principal">Confirmar</button>
+          <button type="button" class="link" id="codigo-reenviar">Mandar outro código</button>
+          <button type="button" class="link" id="codigo-outro">Usar outro e-mail</button>
+        </form>
         <form id="form-nick" autocomplete="off" novalidate hidden>
           <p class="suave pequeno">Escolha seu nickname. Dá para trocar depois; o seu Bird ID nunca muda.</p>
           <input id="login-nick" class="campo" maxlength="16" spellcheck="false" placeholder="Nickname" aria-label="Nickname">

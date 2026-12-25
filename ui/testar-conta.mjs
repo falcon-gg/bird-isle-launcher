@@ -12,7 +12,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const TIPOS = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".ttf": "font/ttf" };
 
 const usuarios = new Map(), validos = new Map();
-let n = 0, fora = false;
+let n = 0, fora = false, comCodigo = false, reenvios = 0;
 function sessao(email, dura = 3600) {
   const exp = Math.floor(Date.now() / 1000) + dura, r = "r" + ++n;
   validos.set(r, email);
@@ -36,10 +36,18 @@ await ctx.route("https://*.supabase.co/**", (rota) => {
   try { dono = JSON.parse(Buffer.from(pedido.headers().authorization.split(".")[1], "base64url")).email; } catch {}
   if (u.pathname.endsWith("/signup")) {
     if (usuarios.has(corpo.email)) return erro("user_already_exists", "User already registered");
-    usuarios.set(corpo.email, { senha: corpo.password, nick: null });
+    usuarios.set(corpo.email, { senha: corpo.password, nick: null, falta: comCodigo });
+    return resp(200, comCodigo ? sessao(corpo.email).user : sessao(corpo.email));
+  }
+  if (u.pathname.endsWith("/resend")) return reenvios++, resp(200, {});
+  if (u.pathname.endsWith("/verify")) {
+    const conta = usuarios.get(corpo.email);
+    if (!conta?.falta || corpo.token !== "123456" || corpo.type !== "email") return resp(403, { code: "otp_expired", message: "Token has expired or is invalid" });
+    conta.falta = false;
     return resp(200, sessao(corpo.email));
   }
   if (u.pathname.endsWith("/token")) {
+    if (u.searchParams.get("grant_type") === "password" && usuarios.get(corpo.email)?.falta) return erro("email_not_confirmed", "Email not confirmed");
     if (u.searchParams.get("grant_type") === "password") return usuarios.get(corpo.email)?.senha === corpo.password ? resp(200, sessao(corpo.email)) : erro("invalid_credentials", "Invalid login credentials");
     const email = validos.get(corpo.refresh_token);
     return validos.delete(corpo.refresh_token) ? resp(200, sessao(email)) : erro("refresh_token_not_found", "Invalid Refresh Token: Refresh Token Not Found");
@@ -145,6 +153,39 @@ try {
   await p.click("#form-login button[type=submit]");
   await fase("pronta");
   conferir(true, "entrou com a conta que já existia");
+
+  // com o código por e-mail ligado no Supabase
+  comCodigo = true;
+  await p.click("#botao-conta");
+  await p.click("#botao-sair");
+  await fase("sem-conta");
+  await p.click("#login-alternar");
+  await p.fill("#login-email", "codigo@exemplo.com");
+  await p.fill("#login-senha", "abcdef");
+  await p.fill("#login-senha2", "abcdef");
+  await p.click("#form-login button[type=submit]");
+  await p.waitForSelector("#login-codigo", { state: "visible" });
+  conferir(/codigo@exemplo\.com/.test(await p.textContent("#codigo-dica")) && !reenvios, "código ligado: pede o código que foi para o e-mail");
+  await p.waitForTimeout(500);
+  await foto("launcher-codigo");
+  await p.fill("#login-codigo", "999999");
+  await p.click("#form-codigo button[type=submit]");
+  await aviso("não vale");
+  await p.click("#codigo-outro");
+  conferir(await p.isVisible("#login-email"), "usar outro e-mail: volta para criar conta");
+  await p.click("#login-alternar");
+  await p.fill("#login-email", "codigo@exemplo.com");
+  await p.fill("#login-senha", "abcdef");
+  await p.click("#form-login button[type=submit]");
+  await aviso("código novo");
+  conferir(reenvios === 1, "entrar sem ter confirmado: manda outro código e pede ele");
+  await p.fill("#login-codigo", "123 456");
+  await p.click("#form-codigo button[type=submit]");
+  await fase("falta-nick");
+  await p.fill("#login-nick", "Amigo");
+  await p.click("#form-nick button[type=submit]");
+  await fase("pronta");
+  conferir(true, "código certo: entra direto, escolhe o nickname e pode jogar");
 
   // launcher aberto com o jogo rodando
   await p.evaluate(() => localStorage.setItem("teste-arquivo", '{"jogoAberto":true}'));
