@@ -19,7 +19,7 @@ function mostrar(nome) {
   for (const v of document.querySelectorAll(".vista")) v.classList.toggle("ativa", v.id === "vista-" + nome);
   for (const a of document.querySelectorAll(".aba")) a.classList.toggle("ativa", a.dataset.aba === (nome === "config" ? "config" : "inicio"));
   if (nome === "notas") carregarNotas();
-  if (nome === "login") $({ pronta: "#botao-sair", "falta-nick": "#login-nick" }[conta.fase] || "#login-email").focus();
+  if (nome === "login") $({ pronta: "#botao-sair", "falta-nick": "#login-nick" }[conta.fase] || (confirmando ? "#login-codigo" : "#login-email")).focus();
 }
 for (const a of document.querySelectorAll(".aba")) a.addEventListener("click", () => mostrar(a.dataset.aba));
 for (const b of document.querySelectorAll("[data-aba-ir]")) b.addEventListener("click", () => mostrar(b.dataset.abaIr));
@@ -38,6 +38,7 @@ document.addEventListener("contextmenu", (e) => { if (!e.target.closest("input")
 
 // ---------------------------------------------------------------- conta
 let modoCadastro = false;
+let confirmando = null; // { email, senha } de quem ainda precisa digitar o código do e-mail
 const aviso = $("#login-aviso");
 function avisar(texto, erro = false) {
   aviso.textContent = texto;
@@ -46,6 +47,9 @@ function avisar(texto, erro = false) {
 }
 function definirModo(cadastro) {
   modoCadastro = cadastro;
+  confirmando = null;
+  $("#form-codigo").hidden = true;
+  $("#form-login").hidden = conta?.fase === "pronta" || conta?.fase === "falta-nick";
   $("#login-senha2").hidden = !cadastro;
   $("#login-senha").autocomplete = cadastro ? "new-password" : "current-password";
   $("#login-titulo").textContent = cadastro ? "Criar conta" : "Entrar";
@@ -61,6 +65,7 @@ const conta = criarConta({
     $("#avatar").hidden = !perfil;
     $("#nome-conta").textContent = perfil ? perfil.nick : "Entrar";
     $("#form-login").hidden = fase !== "sem-conta";
+    $("#form-codigo").hidden = true;
     $("#form-nick").hidden = fase !== "falta-nick";
     $("#conta-logada").hidden = !perfil;
     avisar("");
@@ -108,9 +113,40 @@ aoEnviar($("#form-login"), () => (modoCadastro ? "Criando…" : "Entrando…"), 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Digite um e-mail válido.");
   if (senha.length < 6) throw new Error("A senha precisa ter pelo menos 6 caracteres.");
   if (modoCadastro && senha !== $("#login-senha2").value) throw new Error("As duas senhas não são iguais.");
-  const entrou = modoCadastro ? await conta.criar(email, senha) : (await conta.entrar(email, senha), true);
+  const cadastro = modoCadastro;
+  const entrou = await (cadastro ? conta.criar(email, senha) : conta.entrar(email, senha));
   $("#login-senha").value = $("#login-senha2").value = "";
-  if (!entrou) return () => (definirModo(false), avisar("Conta criada! Abra o link que enviamos para " + email + " e depois entre aqui com a sua senha."));
+  if (!entrou) return () => (pedirCodigo(email, cadastro ? senha : ""), cadastro || reenviar()); // só quem acabou de criar já tem um código a caminho
+});
+/** Só acontece com o "Confirm email" ligado no Supabase; desligado, a conta entra direto. */
+function pedirCodigo(email, senha) {
+  confirmando = { email, senha };
+  $("#form-login").hidden = true;
+  $("#form-codigo").hidden = false;
+  $("#login-titulo").textContent = "Confirme o e-mail";
+  $("#codigo-dica").textContent = `Digite o código que mandamos para ${email}. Se não achar, olhe no spam.`;
+  $("#login-codigo").value = "";
+  avisar("");
+  $("#login-codigo").focus();
+}
+async function reenviar() {
+  const botao = $("#codigo-reenviar");
+  botao.disabled = true;
+  setTimeout(() => (botao.disabled = false), 60000); // o servidor só manda um por minuto
+  try {
+    await conta.reenviarCodigo(confirmando.email);
+    avisar("Mandamos um código novo. Vale só o último.");
+  } catch (err) {
+    avisar(err.message, true);
+  }
+}
+$("#codigo-reenviar").addEventListener("click", reenviar);
+$("#codigo-outro").addEventListener("click", () => (definirModo(true), $("#login-email").focus()));
+aoEnviar($("#form-codigo"), () => "Conferindo…", async () => {
+  const codigo = $("#login-codigo").value.replace(/\D/g, "");
+  if (codigo.length < 6) throw new Error("Digite o código inteiro, só os números.");
+  await conta.confirmarCodigo(confirmando.email, codigo, confirmando.senha);
+  confirmando = null;
 });
 aoEnviar($("#form-nick"), () => "Criando seu perfil…", async () => {
   const nick = $("#login-nick").value.trim();

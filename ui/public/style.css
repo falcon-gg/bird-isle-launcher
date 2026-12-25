@@ -24,6 +24,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--verde); }
 body {
+  font-variant-ligatures: none; /* na Pixelify, o "fi" junto parece um A */
   font-family: var(--fonte); font-weight: 400; font-size: 15px;
   color: var(--creme); letter-spacing: 0.01em;
   user-select: none; -webkit-font-smoothing: antialiased;
@@ -96,6 +97,7 @@ p { margin: 0; }
 .cartao-novidade p#novidade-texto { font-size: 14px; color: var(--creme-suave); line-height: 1.35; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .link { background: none; border: 0; padding: 0; color: var(--creme); text-decoration: underline; text-underline-offset: 3px; font-weight: 400; }
 .link:hover, .link:focus-visible { color: var(--amarelo); outline: none; }
+.link:disabled { opacity: 0.5; cursor: default; text-decoration: none; }
 
 .painel { display: flex; align-items: center; padding-left: 44px; background: linear-gradient(90deg, rgba(20, 34, 26, 0.72) 0%, rgba(20, 34, 26, 0.35) 60%, rgba(20, 34, 26, 0) 100%); }
 .painel-caixa {
@@ -133,8 +135,8 @@ p { margin: 0; }
 .botao-secundario:hover, .botao-secundario:focus-visible { background: rgba(246, 234, 210, 0.2); outline: none; }
 .botao-secundario:disabled { opacity: 0.5; cursor: default; }
 
-#form-login, #form-nick { display: flex; flex-direction: column; gap: 10px; }
-#form-login[hidden], #form-nick[hidden] { display: none; }
+#form-login, #form-codigo, #form-nick { display: flex; flex-direction: column; gap: 10px; }
+#form-login[hidden], #form-codigo[hidden], #form-nick[hidden] { display: none; }
 #login-aviso { margin-top: 10px; font-size: 14px; line-height: 1.35; }
 .campo {
   height: 42px; padding: 0 12px; border-radius: 8px; font: inherit; font-size: 15px; color: var(--creme);
